@@ -1,0 +1,356 @@
+<!-- Davi Fabricio -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoramento - Sala Inteligente</title>
+    <link rel="stylesheet" href="style.old.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+</head>
+<body>
+    <div class="home-container">
+        <!-- Navbar -->
+        <nav class="navbar">
+            <div class="navbar-brand">🏠 Sala Inteligente</div>
+            <div class="navbar-links">
+                <a href="home.html">Home</a>
+                <span id="userName" style="color: rgba(255,255,255,0.6); font-size: 14px;"></span>
+                <button id="logoutBtn" class="btn btn-danger" style="width: auto; padding: 8px 20px; font-size: 14px;">Sair</button>
+            </div>
+        </nav>
+
+        <!-- Grid Principal -->
+        <div class="home-grid">
+            <!-- Coluna Esquerda: Sensores -->
+            <div class="sensors-column">
+                <div class="temperature-card">
+                    <h3 style="margin-bottom: 20px; color: rgba(255,255,255,0.8); font-size: 18px;">🌡️ Conforto Ambiental (DHT22)</h3>
+
+                    <div class="temperature-display">
+                        <div class="temperature-value">
+                            <span id="tempValue">--</span><span class="unit">°C</span>
+                        </div>
+                        <div id="statusBadge" class="status-badge status-normal">Aguardando dados</div>
+                        <div id="statusDesc" class="status-description">Aguardando primeira leitura...</div>
+                    </div>
+                </div>
+
+                <div class="presence-card" style="margin-top: 24px; background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 24px; padding: 32px;">
+                    <h3 style="margin-bottom: 20px; color: rgba(255,255,255,0.8); font-size: 18px;">🚶 Ocupação da Sala (PIR)</h3>
+
+                    <div class="presence-display" style="text-align: center; padding: 20px 0;">
+                        <div class="presence-value" style="font-size: 40px; font-weight: 700; margin-bottom: 16px;">
+                            <span id="presValue">--</span>
+                        </div>
+                        <div id="presBadge" class="status-badge">Aguardando dados</div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 12px; justify-content: center; margin-top: 24px;">
+                    <button id="updateBtn" class="btn-update">🔄 Atualizar via MQTT</button>
+                    <button id="simulateBtn" class="btn-update">🎲 Simular Dado</button>
+                </div>
+
+                <!-- Histórico de Leituras -->
+                <div style="margin-top: 24px;">
+                    <h4 style="color: rgba(255,255,255,0.6); font-size: 14px; margin-bottom: 12px;">📊 Últimas leituras</h4>
+                    <table class="readings-table">
+                        <thead>
+                            <tr>
+                                <th>Temperatura</th>
+                                <th>Presença</th>
+                                <th>Data/Hora</th>
+                            </tr>
+                        </thead>
+                        <tbody id="readingsBody">
+                            <tr>
+                                <td colspan="3" style="text-align: center; color: rgba(255,255,255,0.4);">Nenhuma leitura registrada</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Coluna Direita: Sobre -->
+            <div class="about-section">
+                <h3>📋 Sobre o Sistema</h3>
+                <p>
+                    O <strong>Sistema IoT de Sala Inteligente</strong> monitora o conforto ambiental e a ocupação da sala em tempo real.
+                </p>
+                <p>
+                    <strong>Objetivo:</strong> Simular o acompanhamento de uma sala inteligente (escritório, sala de aula, home office), exibindo a temperatura e a presença de pessoas.
+                </p>
+
+                <h4 style="color: rgba(255,255,255,0.8); font-size: 14px; margin-top: 20px;">Tecnologias Utilizadas</h4>
+                <div class="tech-tags">
+                    <span class="tech-tag">HTML</span>
+                    <span class="tech-tag">CSS</span>
+                    <span class="tech-tag">JavaScript</span>
+                    <span class="tech-tag">Supabase</span>
+                    <span class="tech-tag">ESP32</span>
+                    <span class="tech-tag">MQTT</span>
+                </div>
+
+                <h4 style="color: rgba(255,255,255,0.8); font-size: 14px; margin-top: 20px;">Critérios de Conforto</h4>
+                <div style="font-size: 13px; color: rgba(255,255,255,0.6);">
+                    <div style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
+                        <span>❄️ Abaixo de 18°C</span>
+                        <span style="color: #00d4ff;">Frio</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
+                        <span>😊 18°C a 26°C</span>
+                        <span style="color: #2ed573;">Confortável</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; padding: 4px 0;">
+                        <span>🔥 Acima de 26°C</span>
+                        <span style="color: #ff4757;">Quente</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>🏠 Sistema IoT de Sala Inteligente</p>
+            <p>Desenvolvido por [Nome do Aluno] - <span id="currentYear"></span></p>
+        </footer>
+    </div>
+
+    <script src="supabase-config.js"></script>
+    <script>
+        document.getElementById('currentYear').textContent = new Date().getFullYear();
+
+        // ==============================
+        // CONTROLE DE ACESSO
+        // ==============================
+        const SESSION_KEY = 'iot_session';
+        let currentUser = null;
+        let historyData = [];
+
+        // Verificar autenticação
+        (async () => {
+            // Tenta sessão local primeiro
+            const localSession = localStorage.getItem(SESSION_KEY);
+            
+            if (localSession) {
+                const session = JSON.parse(localSession);
+                currentUser = { email: session.email, user_metadata: { nome: session.nome } };
+                document.getElementById('userName').textContent = `👤 ${session.nome}`;
+                await loadReadings();
+                return;
+            }
+
+            // Se não houver sessão local, tenta Supabase
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (!session) {
+                window.location.href = 'login.html';
+                return;
+            }
+            
+            currentUser = session.user;
+            const userName = currentUser.user_metadata?.nome || currentUser.email;
+            document.getElementById('userName').textContent = `👤 ${userName}`;
+
+            await loadReadings();
+        })();
+
+        // ==============================
+        // LOGOUT
+        // ==============================
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            // Remove sessão local
+            localStorage.removeItem(SESSION_KEY);
+            
+            // Tenta logout no Supabase
+            try {
+                await supabaseClient.auth.signOut();
+            } catch (e) {
+                console.log('Logout local realizado');
+            }
+            
+            window.location.href = 'login.html';
+        });
+
+        // ==============================
+        // STATUS DE TEMPERATURA
+        // ==============================
+        function getTempStatus(temp) {
+            if (temp < 18) {
+                return { status: 'Frio', class: 'status-cold', description: 'Ambiente frio, ajustar climatização' };
+            } else if (temp >= 18 && temp <= 26) {
+                return { status: 'Confortável', class: 'status-comfortable', description: 'Temperatura ideal para o ambiente' };
+            } else {
+                return { status: 'Quente', class: 'status-hot', description: 'Ambiente quente, ajustar climatização' };
+            }
+        }
+
+        // ==============================
+        // STATUS DE PRESENÇA
+        // ==============================
+        function getPresStatus(presenca) {
+            if (presenca) {
+                return { label: 'Sala Ocupada', class: 'status-occupied' };
+            } else {
+                return { label: 'Sala Livre', class: 'status-free' };
+            }
+        }
+
+        // ==============================
+        // ATUALIZAR UI
+        // ==============================
+        function updateUI(temp, presenca) {
+            // Temperatura
+            document.getElementById('tempValue').textContent = temp.toFixed(1);
+            const tempInfo = getTempStatus(temp);
+            const badgeEl = document.getElementById('statusBadge');
+            badgeEl.textContent = tempInfo.status;
+            badgeEl.className = `status-badge ${tempInfo.class}`;
+            document.getElementById('statusDesc').textContent = tempInfo.description;
+
+            // Presença
+            const presInfo = getPresStatus(presenca);
+            const presValueEl = document.getElementById('presValue');
+            const presBadgeEl = document.getElementById('presBadge');
+            
+            presValueEl.textContent = presInfo.label;
+            presBadgeEl.textContent = presenca ? 'Movimento Detectado' : 'Sem Movimento';
+            presBadgeEl.className = `status-badge ${presInfo.class}`;
+        }
+
+        // ==============================
+        // ATUALIZAR TABELA
+        // ==============================
+        function updateHistoryTable() {
+            const tbody = document.getElementById('readingsBody');
+            
+            if (historyData.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: rgba(255,255,255,0.4);">Nenhuma leitura registrada</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = historyData.slice().reverse().map(item => {
+                const tempInfo = getTempStatus(item.temperatura);
+                const presInfo = getPresStatus(item.presenca);
+                
+                const tempColor = item.temperatura < 18 ? '#00d4ff' : (item.temperatura <= 26 ? '#2ed573' : '#ff4757');
+                const presColor = item.presenca ? '#ffa502' : '#2ed573';
+
+                return `
+                    <tr>
+                        <td><span style="color: ${tempColor}">${item.temperatura.toFixed(1)}°C (${tempInfo.status})</span></td>
+                        <td><span style="color: ${presColor}">${presInfo.label}</span></td>
+                        <td>${new Date(item.created_at).toLocaleString('pt-BR')}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ==============================
+        // SALVAR LEITURA
+        // ==============================
+        async function saveReading(temp, presenca) {
+            try {
+                // Primeiro tenta salvar no Supabase se houver conexão
+                try {
+                    const { data, error } = await supabaseClient
+                        .from('leituras')
+                        .insert([
+                            { temperatura: temp, presenca: presenca }
+                        ]);
+
+                    if (error && !error.message.includes('network')) throw error;
+                } catch (e) {
+                    console.log('Erro ao salvar no Supabase, salvando localmente:', e);
+                }
+                
+                // Salva sempre localmente também
+                historyData.push({ temperatura: temp, presenca: presenca, created_at: new Date().toISOString() });
+                if(historyData.length > 10) historyData.shift(); // Keep last 10 local
+                updateHistoryTable();
+                
+            } catch (error) {
+                console.error('Erro ao salvar leitura:', error);
+            }
+        }
+
+        // ==============================
+        // CARREGAR LEITURAS
+        // ==============================
+        async function loadReadings() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('leituras')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .limit(10);
+
+                if (error) throw error;
+
+                if (data && data.length > 0) {
+                    historyData = data.reverse();
+                    const lastReading = data[data.length - 1];
+                    updateUI(lastReading.temperatura, lastReading.presenca);
+                    updateHistoryTable();
+                }
+            } catch (error) {
+                console.error('Erro ao carregar leituras:', error);
+            }
+        }
+
+        // ==============================
+        // INTEGRAÇÃO MQTT (TEMPO REAL)
+        // ==============================
+        const mqttClient = mqtt.connect('ws://broker.hivemq.com:8000/mqtt'); // WebSocket HiveMQ
+        
+        let ultimaTemp = 0;
+        let ultimaPresenca = false;
+
+        mqttClient.on('connect', () => {
+            console.log('Conectado ao Broker MQTT!');
+            mqttClient.subscribe('iot/sala/temperatura');
+            mqttClient.subscribe('iot/sala/presenca');
+            
+            const btn = document.getElementById('updateBtn');
+            btn.textContent = '✅ Conectado ao MQTT';
+            btn.style.backgroundColor = '#2ed573';
+            btn.style.color = '#fff';
+            btn.style.border = 'none';
+        });
+
+        mqttClient.on('message', async (topic, message) => {
+            const payload = message.toString();
+            console.log(`MQTT -> Tópico: ${topic} | Valor: ${payload}`);
+
+            if (topic === 'iot/sala/temperatura') {
+                ultimaTemp = parseFloat(payload);
+            } else if (topic === 'iot/sala/presenca') {
+                ultimaPresenca = (payload === '1');
+            }
+
+            // Atualiza a tela
+            updateUI(ultimaTemp, ultimaPresenca);
+            
+            // Salva no banco de dados
+            if(ultimaTemp > 0) {
+               await saveReading(ultimaTemp, ultimaPresenca);
+            }
+        });
+
+        // ==============================
+        // SIMULAÇÃO MANUAL (Botão)
+        // ==============================
+        document.getElementById('simulateBtn').addEventListener('click', async () => {
+             const simTemp = 15 + Math.random() * 15; // Entre 15 e 30
+             const simPres = Math.random() > 0.5; // true ou false
+             updateUI(simTemp, simPres);
+             await saveReading(simTemp, simPres);
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!-- Davi Fabricio -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Sistema IoT</title>
+    <link rel="stylesheet" href="style.old.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="card-header">
+                <h1>🔐 IoT Monitor</h1>
+                <p>Faça login para acessar o sistema</p>
+            </div>
+
+            <div id="message" class="message"></div>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="email">E-mail</label>
+                    <input type="email" id="email" placeholder="seu@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="senha">Senha</label>
+                    <input type="password" id="senha" placeholder="Digite sua senha" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Entrar</button>
+            </form>
+
+            <div class="text-center mt-20">
+                <p>Não tem uma conta? <a href="cadastro.html" class="link">Cadastre-se</a></p>
+            </div>
+        </div>
+    </div>
+
+    <script src="supabase-config.js"></script>
+    <script>
+        const USERS_DB_KEY = 'iot_users_db';
+        const SESSION_KEY = 'iot_session';
+
+        // Obter banco de dados local
+        function getLocalUsersDB() {
+            const db = localStorage.getItem(USERS_DB_KEY);
+            return db ? JSON.parse(db) : [];
+        }
+
+        // Verificar se usuário existe localmente
+        function authenticateLocally(email, password) {
+            const users = getLocalUsersDB();
+            const user = users.find(u => u.email === email && u.password === btoa(password));
+            
+            if (user) {
+                // Cria sessão local
+                const session = {
+                    email: user.email,
+                    nome: user.nome,
+                    token: btoa(email + ':' + new Date().getTime()),
+                    local: true
+                };
+                localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+                return { success: true, session };
+            }
+            return { success: false };
+        }
+
+        // Verifica se o usuário já está logado
+        (async () => {
+            const localSession = localStorage.getItem(SESSION_KEY);
+            
+            if (localSession) {
+                window.location.href = 'home.html';
+                return;
+            }
+
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session) {
+                window.location.href = 'home.html';
+            }
+        })();
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const email = document.getElementById('email').value.trim();
+            const senha = document.getElementById('senha').value;
+            const messageEl = document.getElementById('message');
+            const button = e.target.querySelector('button');
+
+            if (!email || !senha) {
+                messageEl.className = 'message error';
+                messageEl.textContent = 'Por favor, preencha todos os campos.';
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Entrando...';
+            messageEl.className = 'message info';
+            messageEl.textContent = '⏳ Verificando credenciais...';
+
+            try {
+                // Tenta primeiro com autenticação local
+                const localAuth = authenticateLocally(email, senha);
+                
+                if (localAuth.success) {
+                    messageEl.className = 'message success';
+                    messageEl.textContent = '✅ Login realizado! Redirecionando...';
+                    
+                    setTimeout(() => {
+                        window.location.href = 'home.html';
+                    }, 1500);
+                    return;
+                }
+
+                // Se falhar localmente, tenta no Supabase
+                try {
+                    const { data, error } = await supabaseClient.auth.signInWithPassword({
+                        email: email,
+                        password: senha
+                    });
+
+                    if (error) {
+                        throw error;
+                    }
+
+                    messageEl.className = 'message success';
+                    messageEl.textContent = '✅ Login realizado! Redirecionando...';
+
+                    setTimeout(() => {
+                        window.location.href = 'home.html';
+                    }, 1500);
+
+                } catch (supabaseError) {
+                    throw new Error('Email ou senha incorretos.');
+                }
+
+            } catch (error) {
+                messageEl.className = 'message error';
+                messageEl.textContent = '❌ ' + (error.message || 'Erro ao fazer login.');
+                console.error('Erro:', error);
+                
+                button.disabled = false;
+                button.textContent = 'Entrar';
+            }
+        });
+    </script>
+</body>
+</html>

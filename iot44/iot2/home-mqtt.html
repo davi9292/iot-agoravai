@@ -1,0 +1,417 @@
+<!-- Davi Fabricio -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Monitor - Dashboard MQTT</title>
+    <link rel="stylesheet" href="style.old.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+</head>
+<body>
+    <div class="home-container">
+        <!-- Navbar -->
+        <nav class="navbar">
+            <div class="navbar-brand">🏭 IoT Monitor</div>
+            <div class="navbar-links">
+                <a href="#dashboard">Dashboard</a>
+                <span id="userName" style="color: rgba(255,255,255,0.6); font-size: 14px;"></span>
+                <div class="mqtt-status">
+                    <span class="mqtt-indicator disconnected" id="mqttIndicator"></span>
+                    <span id="mqttStatusText">Desconectado</span>
+                </div>
+                <button id="logoutBtn" class="btn btn-danger" style="width: auto; padding: 8px 20px; font-size: 14px;">Sair</button>
+            </div>
+        </nav>
+
+        <!-- Grid Principal -->
+        <div class="home-grid">
+            <!-- Coluna Esquerda -->
+            <div class="temperature-card">
+                <h3 style="margin-bottom: 20px; color: rgba(255,255,255,0.8); font-size: 18px;">🌡️ Monitoramento em Tempo Real</h3>
+
+                <div class="temperature-display">
+                    <div class="temperature-value" id="tempDisplay">
+                        <span id="tempValue">--</span><span class="unit">°C</span>
+                    </div>
+                    <div class="temperature-label">Última leitura via MQTT</div>
+                    <div id="statusBadge" class="status-badge status-normal">Aguardando dados</div>
+                    <div id="statusDesc" class="status-description">Conectando ao broker MQTT...</div>
+                </div>
+
+                <div style="display: flex; gap: 12px; justify-content: center; margin-top: 20px; flex-wrap: wrap;">
+                    <button id="commandLedOn" class="btn btn-success" style="width: auto; padding: 10px 20px; font-size: 14px;">💡 Ligar LED</button>
+                    <button id="commandLedOff" class="btn btn-secondary" style="width: auto; padding: 10px 20px; font-size: 14px;">💡 Desligar LED</button>
+                </div>
+
+                <!-- Histórico -->
+                <div style="margin-top: 24px;">
+                    <h4 style="color: rgba(255,255,255,0.6); font-size: 14px; margin-bottom: 12px;">📊 Últimas leituras (MQTT)</h4>
+                    <table class="readings-table">
+                        <thead>
+                            <tr>
+                                <th>Temperatura</th>
+                                <th>Status</th>
+                                <th>Data/Hora</th>
+                            </tr>
+                        </thead>
+                        <tbody id="readingsBody">
+                            <tr>
+                                <td colspan="3" style="text-align: center; color: rgba(255,255,255,0.4);">Aguardando dados MQTT...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Coluna Direita -->
+            <div class="about-section">
+                <h3>📋 Sobre o Sistema</h3>
+                <p>
+                    <strong>IoT Monitor</strong> é um sistema de monitoramento industrial que captura dados de temperatura via ESP32 e MQTT.
+                </p>
+                <p>
+                    <strong>Status MQTT:</strong> <span id="mqttDetail">Desconectado</span>
+                </p>
+                <p>
+                    <strong>Broker:</strong> broker.emqx.io
+                </p>
+                <p>
+                    <strong>Tópico:</strong> iot/temperatura
+                </p>
+
+                <h4 style="color: rgba(255,255,255,0.8); font-size: 14px; margin-top: 20px;">Tecnologias</h4>
+                <div class="tech-tags">
+                    <span class="tech-tag">HTML5</span>
+                    <span class="tech-tag">CSS3</span>
+                    <span class="tech-tag">JavaScript</span>
+                    <span class="tech-tag">Supabase</span>
+                    <span class="tech-tag">MQTT</span>
+                    <span class="tech-tag">ESP32</span>
+                    <span class="tech-tag">WebSocket</span>
+                </div>
+
+                <h4 style="color: rgba(255,255,255,0.8); font-size: 14px; margin-top: 20px;">Status de Segurança</h4>
+                <div style="font-size: 13px; color: rgba(255,255,255,0.6);">
+                    <div style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
+                        <span>🟢 Abaixo de 25°C</span>
+                        <span style="color: #2ed573;">Normal</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
+                        <span>🟡 25°C - 40°C</span>
+                        <span style="color: #ffa502;">Atenção</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; padding: 4px 0;">
+                        <span>🔴 Acima de 40°C</span>
+                        <span style="color: #ff4757;">Crítico</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="footer">
+            <p>🏭 IoT Monitor - Sistema de Monitoramento Industrial</p>
+            <p>Desenvolvido por [Seu Nome] & [Nome do Parceiro] - 2026</p>
+            <p style="font-size: 12px; color: rgba(255,255,255,0.3);">
+                MQTT Broker: broker.emqx.io | Tópico: iot/temperatura
+            </p>
+        </footer>
+    </div>
+
+    <script src="supabase-config.js"></script>
+    <script>
+        // ============================================
+        // CONTROLE DE ACESSO
+        // ============================================
+        let currentUser = null;
+        let mqttClient = null;
+        let tempHistory = [];
+        let isConnected = false;
+
+        // Verificar autenticação
+        (async () => {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (!session) {
+                window.location.href = 'login.html';
+                return;
+            }
+            currentUser = session.user;
+            
+            const userName = currentUser.user_metadata?.nome || currentUser.email;
+            document.getElementById('userName').textContent = `👤 ${userName}`;
+
+            // Carregar dados do banco
+            await loadReadings();
+            
+            // Iniciar conexão MQTT
+            connectMQTT();
+        })();
+
+        // ============================================
+        // LOGOUT
+        // ============================================
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            if (mqttClient && mqttClient.connected) {
+                mqttClient.end();
+            }
+            await supabaseClient.auth.signOut();
+            window.location.href = 'login.html';
+        });
+
+        // ============================================
+        // FUNÇÃO DE STATUS
+        // ============================================
+        function getStatus(temp) {
+            if (temp < 25) {
+                return { status: 'Normal', class: 'status-normal', description: 'Ambiente operando em condição segura' };
+            } else if (temp >= 25 && temp <= 40) {
+                return { status: 'Atenção', class: 'status-warning', description: 'Temperatura elevada - monitorar' };
+            } else {
+                return { status: 'Crítico', class: 'status-critical', description: 'Risco operacional - ação necessária' };
+            }
+        }
+
+        // ============================================
+        // ATUALIZAR UI DA TEMPERATURA
+        // ============================================
+        function updateTemperatureUI(temp) {
+            const tempEl = document.getElementById('tempValue');
+            const badgeEl = document.getElementById('statusBadge');
+            const descEl = document.getElementById('statusDesc');
+            const displayEl = document.getElementById('tempDisplay');
+
+            tempEl.textContent = temp.toFixed(1);
+            
+            const info = getStatus(temp);
+            badgeEl.textContent = info.status;
+            badgeEl.className = `status-badge ${info.class}`;
+            descEl.textContent = info.description;
+            
+            // Animação
+            displayEl.classList.remove('pulse');
+            setTimeout(() => displayEl.classList.add('pulse'), 10);
+        }
+
+        // ============================================
+        // ATUALIZAR TABELA
+        // ============================================
+        function updateHistoryTable() {
+            const tbody = document.getElementById('readingsBody');
+            
+            if (tempHistory.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: rgba(255,255,255,0.4);">Aguardando dados MQTT...</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = tempHistory.slice().reverse().map(item => {
+                const info = getStatus(item.temperatura);
+                return `
+                    <tr>
+                        <td>${item.temperatura.toFixed(1)}°C</td>
+                        <td><span style="color: ${info.class === 'status-normal' ? '#2ed573' : info.class === 'status-warning' ? '#ffa502' : '#ff4757'}">${info.status}</span></td>
+                        <td>${new Date(item.created_at).toLocaleString('pt-BR')}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ============================================
+        // SALVAR NO SUPABASE
+        // ============================================
+        async function saveReading(temp) {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('leituras')
+                    .insert([{ temperatura: temp }]);
+
+                if (error) throw error;
+                
+                tempHistory.push({ temperatura: temp, created_at: new Date().toISOString() });
+                updateHistoryTable();
+                
+            } catch (error) {
+                console.error('Erro ao salvar leitura:', error);
+            }
+        }
+
+        // ============================================
+        // CARREGAR LEITURAS DO SUPABASE
+        // ============================================
+        async function loadReadings() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('leituras')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .limit(10);
+
+                if (error) throw error;
+
+                if (data && data.length > 0) {
+                    tempHistory = data.reverse();
+                    const lastReading = data[data.length - 1];
+                    updateTemperatureUI(lastReading.temperatura);
+                    updateHistoryTable();
+                }
+            } catch (error) {
+                console.error('Erro ao carregar leituras:', error);
+            }
+        }
+
+        // ============================================
+        // CONEXÃO MQTT
+        // ============================================
+        function connectMQTT() {
+            const statusText = document.getElementById('mqttStatusText');
+            const indicator = document.getElementById('mqttIndicator');
+            const detail = document.getElementById('mqttDetail');
+
+            statusText.textContent = 'Conectando...';
+            indicator.className = 'mqtt-indicator disconnected';
+            detail.textContent = 'Conectando ao broker...';
+
+            try {
+                mqttClient = mqtt.connect(MQTT_CONFIG.broker, MQTT_CONFIG.options);
+
+                mqttClient.on('connect', () => {
+                    console.log('✅ Conectado ao broker MQTT');
+                    isConnected = true;
+                    statusText.textContent = 'Conectado';
+                    indicator.className = 'mqtt-indicator connected';
+                    detail.textContent = 'Conectado ao broker.emqx.io';
+                    
+                    // Inscrever nos tópicos
+                    mqttClient.subscribe(MQTT_CONFIG.topics.temperatura, (err) => {
+                        if (!err) {
+                            console.log(`📡 Inscrito no tópico: ${MQTT_CONFIG.topics.temperatura}`);
+                            showNotification('Conectado ao MQTT!', 'success');
+                        }
+                    });
+                    
+                    mqttClient.subscribe(MQTT_CONFIG.topics.status);
+                    mqttClient.subscribe(MQTT_CONFIG.topics.alerta);
+                    mqttClient.subscribe(MQTT_CONFIG.topics.resposta);
+                });
+
+                mqttClient.on('message', (topic, message) => {
+                    const payload = message.toString();
+                    console.log(`📨 Mensagem recebida: ${topic} -> ${payload}`);
+                    
+                    switch(topic) {
+                        case MQTT_CONFIG.topics.temperatura:
+                            handleTemperatureData(parseFloat(payload));
+                            break;
+                        case MQTT_CONFIG.topics.status:
+                            console.log('Status do ESP32:', payload);
+                            break;
+                        case MQTT_CONFIG.topics.alerta:
+                            showNotification(`⚠️ ALERTA: ${payload}`, 'warning');
+                            break;
+                        case MQTT_CONFIG.topics.resposta:
+                            showNotification(`📩 Resposta: ${payload}`, 'success');
+                            break;
+                    }
+                });
+
+                mqttClient.on('error', (err) => {
+                    console.error('❌ Erro MQTT:', err);
+                    statusText.textContent = 'Erro';
+                    indicator.className = 'mqtt-indicator disconnected';
+                    detail.textContent = 'Erro na conexão';
+                    showNotification('Erro na conexão MQTT', 'error');
+                });
+
+                mqttClient.on('close', () => {
+                    console.log('🔌 Conexão MQTT fechada');
+                    isConnected = false;
+                    statusText.textContent = 'Desconectado';
+                    indicator.className = 'mqtt-indicator disconnected';
+                    detail.textContent = 'Desconectado';
+                });
+
+            } catch (error) {
+                console.error('❌ Erro ao criar cliente MQTT:', error);
+                statusText.textContent = 'Erro';
+                indicator.className = 'mqtt-indicator disconnected';
+                detail.textContent = 'Erro ao criar cliente';
+                showNotification('Erro ao conectar ao MQTT', 'error');
+            }
+        }
+
+        // ============================================
+        // PROCESSAR DADOS DE TEMPERATURA
+        // ============================================
+        function handleTemperatureData(temp) {
+            if (isNaN(temp) || temp < -50 || temp > 100) {
+                console.warn('⚠️ Temperatura inválida:', temp);
+                return;
+            }
+
+            updateTemperatureUI(temp);
+            saveReading(temp);
+        }
+
+        // ============================================
+        // COMANDOS MQTT (Controle do LED)
+        // ============================================
+        function sendMqttCommand(command) {
+            if (!mqttClient || !mqttClient.connected) {
+                showNotification('Não conectado ao MQTT!', 'error');
+                return;
+            }
+
+            mqttClient.publish(MQTT_CONFIG.topics.comando, command, (err) => {
+                if (err) {
+                    showNotification('Erro ao enviar comando', 'error');
+                    console.error('Erro ao publicar:', err);
+                } else {
+                    showNotification(`Comando enviado: ${command}`, 'success');
+                }
+            });
+        }
+
+        document.getElementById('commandLedOn').addEventListener('click', () => {
+            sendMqttCommand('LED_ON');
+        });
+
+        document.getElementById('commandLedOff').addEventListener('click', () => {
+            sendMqttCommand('LED_OFF');
+        });
+
+        // ============================================
+        // NOTIFICAÇÕES
+        // ============================================
+        function showNotification(message, type = 'info') {
+            const existing = document.querySelector('.notification');
+            if (existing) existing.remove();
+
+            const notification = document.createElement('div');
+            notification.className = `notification notification-${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.remove();
+            }, 5000);
+        }
+
+        // ============================================
+        // SISTEMA DE RECONEXÃO AUTOMÁTICA
+        // ============================================
+        setInterval(() => {
+            if (mqttClient && !mqttClient.connected && !isConnected) {
+                console.log('🔄 Tentando reconectar ao MQTT...');
+                connectMQTT();
+            }
+        }, 10000);
+
+        console.log('🚀 Sistema IoT Monitor iniciado!');
+        console.log('📡 Aguardando dados MQTT...');
+    </script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!-- Davi Fabricio -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cadastro - Sistema IoT</title>
+    <link rel="stylesheet" href="style.old.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="card-header">
+                <h1>🚀 IoT Monitor</h1>
+                <p>Crie sua conta para começar</p>
+            </div>
+
+            <!-- Mensagem de feedback -->
+            <div id="message" class="message"></div>
+
+            <form id="cadastroForm">
+                <div class="form-group">
+                    <label for="nome">Nome Completo</label>
+                    <input type="text" id="nome" placeholder="Digite seu nome completo" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="email">E-mail</label>
+                    <input type="email" id="email" placeholder="seu@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="senha">Senha</label>
+                    <input type="password" id="senha" placeholder="Mínimo 6 caracteres" required minlength="6">
+                </div>
+
+                <button type="submit" class="btn btn-primary">Criar Conta</button>
+            </form>
+
+            <div class="text-center mt-20">
+                <p>Já tem uma conta? <a href="login.html" class="link">Faça login</a></p>
+            </div>
+        </div>
+    </div>
+
+    <script src="supabase-config.js"></script>
+    <script>
+        // Sistema híbrido: Supabase + localStorage como fallback
+        const USERS_DB_KEY = 'iot_users_db';
+
+        // Obter banco de dados local
+        function getLocalUsersDB() {
+            const db = localStorage.getItem(USERS_DB_KEY);
+            return db ? JSON.parse(db) : [];
+        }
+
+        // Salvar usuário localmente
+        function saveUserLocally(email, password, nome) {
+            const users = getLocalUsersDB();
+            
+            // Verifica se email já existe
+            if (users.some(u => u.email === email)) {
+                throw new Error('Este e-mail já está cadastrado.');
+            }
+            
+            users.push({
+                email: email,
+                password: btoa(password), // Encode simples (não é criptografia real, mas serve para teste)
+                nome: nome,
+                createdAt: new Date().toISOString()
+            });
+            
+            localStorage.setItem(USERS_DB_KEY, JSON.stringify(users));
+            return true;
+        }
+
+        document.getElementById('cadastroForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const nome = document.getElementById('nome').value.trim();
+            const email = document.getElementById('email').value.trim();
+            const senha = document.getElementById('senha').value;
+            const messageEl = document.getElementById('message');
+            const button = e.target.querySelector('button');
+
+            // Validação básica
+            if (!nome || !email || !senha) {
+                messageEl.className = 'message error';
+                messageEl.textContent = 'Por favor, preencha todos os campos.';
+                return;
+            }
+
+            if (senha.length < 6) {
+                messageEl.className = 'message error';
+                messageEl.textContent = 'A senha deve ter pelo menos 6 caracteres.';
+                return;
+            }
+
+            // Validação de email
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
+                messageEl.className = 'message error';
+                messageEl.textContent = 'Por favor, insira um e-mail válido.';
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Criando conta...';
+
+            try {
+                messageEl.className = 'message info';
+                messageEl.textContent = '⏳ Processando cadastro...';
+
+                // Tenta primeiro no Supabase
+                try {
+                    const { data, error } = await supabaseClient.auth.signUp({
+                        email: email,
+                        password: senha,
+                        options: {
+                            data: {
+                                nome: nome
+                            }
+                        }
+                    });
+
+                    if (error && !error.message.includes('rate limit')) {
+                        throw error;
+                    }
+                } catch (supabaseError) {
+                    // Se falhar com rate limit ou outro erro, salva localmente
+                    if (supabaseError.message.includes('rate limit')) {
+                        messageEl.textContent = '⚠️ Servidor temporariamente indisponível. Salvando localmente...';
+                        console.log('Usando banco de dados local devido a rate limit');
+                    } else if (supabaseError.message.includes('already registered')) {
+                        throw new Error('Este e-mail já está cadastrado. Tente fazer login ou use outro e-mail.');
+                    } else {
+                        console.log('Usando banco de dados local');
+                    }
+                }
+
+                // Salva também no localStorage como backup
+                saveUserLocally(email, senha, nome);
+
+                messageEl.className = 'message success';
+                messageEl.textContent = '✅ Conta criada com sucesso! Redirecionando para login...';
+                
+                document.getElementById('cadastroForm').reset();
+
+                setTimeout(() => {
+                    window.location.href = 'login.html';
+                }, 2000);
+
+            } catch (error) {
+                messageEl.className = 'message error';
+                messageEl.textContent = '❌ ' + (error.message || 'Erro ao cadastrar.');
+                console.error('Erro:', error);
+                
+                button.disabled = false;
+                button.textContent = 'Criar Conta';
+            }
+        });
+    </script>
+</body>
+</html>
